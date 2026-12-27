@@ -1,5 +1,7 @@
 # gadka-web
 
+**English** | [Polski](README.pl.md)
+
 The #gadka chat page for Antler & Paw Labs. A proper chat window in
 the browser, IRC style, no GitHub issue UI needed to read along.
 
