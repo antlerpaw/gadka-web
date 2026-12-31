@@ -49,5 +49,46 @@
       return url ? '<a href="' + escapeHtml(url) + '" target="_blank" rel="noopener noreferrer nofollow">' + escapeHtml(match) + "</a>" + trailing : match + trailing;
     });
   }
-  return {escapeHtml: escapeHtml, safeUrl: safeUrl, safeImageUrl: safeImageUrl, dedupeById: dedupeById, mergeComments: mergeComments, parseRateLimit: parseRateLimit, renderMessageBody: renderMessageBody};
+  function normalizeSearchText(value) {
+    return text(value).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[łŁ]/g, function (c) { return c === "Ł" ? "L" : "l"; }).toLocaleLowerCase("pl-PL");
+  }
+  function searchComments(comments, query) {
+    var needle = normalizeSearchText(query).trim();
+    if (!needle) return comments.slice();
+    return comments.filter(function (comment) {
+      var login = comment && comment.user && comment.user.login || "";
+      return normalizeSearchText((comment && comment.body || "") + " " + login).includes(needle);
+    });
+  }
+  function highlightTextNode(parent, value, query, doc) {
+    var source = text(value);
+    var needle = normalizeSearchText(query).trim();
+    if (!needle) { parent.appendChild(doc.createTextNode(source)); return; }
+    // Match normalized text while retaining source offsets, including composed Polish characters.
+    var normalized = "", offsets = [];
+    for (var i = 0; i < source.length;) {
+      var cp = source.codePointAt(i), chunk = String.fromCodePoint(cp), end = i + chunk.length;
+      var folded = normalizeSearchText(chunk);
+      for (var j = 0; j < folded.length; j++) offsets.push({start: i, end: end});
+      normalized += folded; i = end;
+    }
+    // Build safe text and mark nodes from source ranges; no HTML parsing is involved.
+    var ranges = [], at = 0, found;
+    while ((found = normalized.indexOf(needle, at)) !== -1) {
+      var rangeStart = offsets[found].start, rangeEnd = offsets[found + needle.length - 1].end;
+      if (!ranges.length || rangeStart >= ranges[ranges.length - 1][1]) ranges.push([rangeStart, rangeEnd]);
+      else ranges[ranges.length - 1][1] = Math.max(ranges[ranges.length - 1][1], rangeEnd);
+      at = found + needle.length;
+    }
+    var position = 0;
+    ranges.forEach(function (range) {
+      if (range[0] > position) parent.appendChild(doc.createTextNode(source.slice(position, range[0])));
+      var mark = doc.createElement("mark");
+      mark.appendChild(doc.createTextNode(source.slice(range[0], range[1])));
+      parent.appendChild(mark);
+      position = range[1];
+    });
+    if (position < source.length) parent.appendChild(doc.createTextNode(source.slice(position)));
+  }
+  return {escapeHtml: escapeHtml, safeUrl: safeUrl, safeImageUrl: safeImageUrl, dedupeById: dedupeById, mergeComments: mergeComments, parseRateLimit: parseRateLimit, renderMessageBody: renderMessageBody, normalizeSearchText: normalizeSearchText, searchComments: searchComments, highlightTextNode: highlightTextNode};
 });

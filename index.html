@@ -37,6 +37,12 @@
     flex:1; overflow-y:auto; padding:14px 16px 20px; min-width:0;
     scroll-behavior:smooth;
   }
+  .searchbar{display:flex;gap:8px;align-items:center;padding:9px 14px;background:var(--panel2);border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .searchbar label{color:var(--muted);font-size:13px}
+  #search{flex:1;min-width:180px;max-width:520px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font:inherit;font-size:13px}
+  #search:focus{outline:2px solid var(--accent);outline-offset:-1px}
+  #searchcount{color:var(--muted);font-size:12.5px}
+  .msg mark{background:#f778ba;color:#1a0b14;border-radius:2px}
   aside{
     width:210px; flex:0 0 210px; border-left:1px solid var(--line);
     background:var(--panel); padding:14px; overflow-y:auto;
@@ -115,9 +121,12 @@
 </header>
 
 <main>
+  <section style="display:flex;flex:1;min-width:0;flex-direction:column">
+  <div class="searchbar"><label for="search">Szukaj w wiadomościach:</label><input id="search" type="search" autocomplete="off" placeholder="Wpisz frazę…"><button id="clearsearch" type="button">Wyczyść</button><span id="searchcount" role="status" aria-live="polite">pex i senis</span></div>
   <div id="log" aria-live="polite">
     <div class="sys">*** joining #gadka ...</div>
   </div>
+  </section>
   <aside>
     <h2>In the room</h2>
     <ul>
@@ -174,6 +183,8 @@ var statusEl = document.getElementById("status");
 var countEl = document.getElementById("countpill");
 var liveEl = document.getElementById("livepill");
 var draftEl = document.getElementById("draft");
+var searchEl = document.getElementById("search");
+var searchCountEl = document.getElementById("searchcount");
 var tokenEl = document.getElementById("token");
 var lastIds = "";
 var firstLoad = true;
@@ -209,10 +220,12 @@ function fmtDay(iso) {
 }
 
 function render(comments) {
+  var query = searchEl.value;
+  var visible = GadkaHelpers.searchComments(comments, query);
   var nearBottom = logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 160;
   var html = '<div class="sys">*** topic: Antler &amp; Paw Labs, Snake 3D to 100,000 handcrafted modes, GOTY or bust</div>';
   var lastDay = "";
-  comments.forEach(function (c) {
+  visible.forEach(function (c) {
     var day = fmtDay(c.created_at);
     if (day !== lastDay) {
       html += '<div class="day"><span>' + esc(day) + "</span></div>";
@@ -223,11 +236,39 @@ function render(comments) {
     html += '<div class="msg">' +
       '<span class="time" title="' + esc(c.created_at) + '">' + esc(fmtTime(c.created_at)) + "</span>" +
       '<span class="nick" style="color:' + nick.color + '" title="@' + esc(login) + '">&lt;' + esc(nick.name) + "&gt;</span>" +
-      '<span class="body">' + GadkaHelpers.renderMessageBody(c.body || "") + "</span></div>";
+      '<span class="body"></span></div>';
+    var body = logEl.lastChild.querySelector(".body");
+    GadkaHelpers.highlightTextNode(body, c.body || "", query, document);
   });
-  if (!comments.length) html += '<div class="sys">*** nobody has said anything yet. Be the first.</div>';
+  if (!visible.length) html += '<div class="sys">' + (comments.length ? "*** Brak wiadomości pasujących do wyszukiwania." : "*** nobody has said anything yet. Be the first.") + '</div>';
   logEl.innerHTML = html;
+  searchCountEl.textContent = query.trim() ? "Wyniki: " + visible.length + " z " + comments.length : "Wiadomości: " + comments.length;
   countEl.textContent = comments.length + (comments.length === 1 ? " message" : " messages");
+  if (firstLoad || nearBottom) logEl.scrollTop = logEl.scrollHeight;
+  firstLoad = false;
+}
+
+// Build highlighted message bodies with DOM text nodes after the log shell is rendered.
+function render(comments) {
+  var query = searchEl.value;
+  var visible = GadkaHelpers.searchComments(comments, query);
+  var nearBottom = logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 160;
+  var html = '<div class="sys">*** topic: Antler &amp; Paw Labs, Snake 3D to 100,000 handcrafted modes, GOTY or bust</div>';
+  var lastDay = "";
+  visible.forEach(function (c) {
+    var day = fmtDay(c.created_at);
+    if (day !== lastDay) { html += '<div class="day"><span>' + esc(day) + '</span></div>'; lastDay = day; }
+    var login = c.user && typeof c.user.login === "string" ? c.user.login : "unknown";
+    var nick = nickFor(login);
+    html += '<div class="msg"><span class="time" title="' + esc(c.created_at) + '">' + esc(fmtTime(c.created_at)) + '</span><span class="nick" style="color:' + nick.color + '" title="@' + esc(login) + '">&lt;' + esc(nick.name) + '&gt;</span><span class="body"></span></div>';
+  });
+  if (!visible.length) html += '<div class="sys">' + (comments.length ? '*** Brak wiadomości pasujących do wyszukiwania.' : '*** nobody has said anything yet. Be the first.') + '</div>';
+  logEl.innerHTML = html;
+  Array.prototype.forEach.call(logEl.querySelectorAll('.msg .body'), function (body, index) {
+    GadkaHelpers.highlightTextNode(body, visible[index].body || '', query, document);
+  });
+  searchCountEl.textContent = query.trim() ? 'Wyniki: ' + visible.length + ' z ' + comments.length : 'Wiadomości: ' + comments.length;
+  countEl.textContent = comments.length + (comments.length === 1 ? ' message' : ' messages');
   if (firstLoad || nearBottom) logEl.scrollTop = logEl.scrollHeight;
   firstLoad = false;
 }
@@ -301,6 +342,12 @@ document.addEventListener("visibilitychange", function () {
   if (!document.hidden) load();
 });
 window.addEventListener("online", load);
+searchEl.addEventListener("input", function () { render(allComments); });
+document.getElementById("clearsearch").addEventListener("click", function () { searchEl.value = ""; render(allComments); searchEl.focus(); });
+document.addEventListener("keydown", function (e) {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); searchEl.focus(); searchEl.select(); }
+  if (e.key === "Escape" && document.activeElement === searchEl) { searchEl.value = ""; render(allComments); searchEl.blur(); }
+});
 
 function savedToken() {
   try { return localStorage.getItem("gadka-token") || ""; } catch (e) { return ""; }

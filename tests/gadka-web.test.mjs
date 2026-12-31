@@ -30,3 +30,41 @@ test('formats GitHub rate limit reset time in Polish', () => {
   assert.match(helpers.parseRateLimit(response), /Limit GitHuba został osiągnięty/);
   assert.match(helpers.parseRateLimit({headers: {get() { return null; }}}), /Spróbuj ponownie/);
 });
+
+test('search matches message text and author, ignoring case and Polish diacritics', () => {
+  const comments = [
+    {body: 'Zażółć gęślą jaźń', user: {login: 'ala'}},
+    {body: 'inna treść', user: {login: 'Pedalator'}},
+    {body: 'coś innego', user: {login: 'bob'}}
+  ];
+  assert.deepEqual(helpers.searchComments(comments, 'ZAZOLC'), [comments[0]]);
+  assert.deepEqual(helpers.searchComments(comments, 'PEDALATOR'), [comments[1]]);
+  assert.equal(helpers.searchComments(comments, 'JAŹŃ').length, 1);
+});
+
+test('empty and whitespace-only searches return a copy of every comment', () => {
+  const comments = [{body: 'a'}, {body: 'b'}];
+  const empty = helpers.searchComments(comments, '  ');
+  assert.deepEqual(empty, comments);
+  assert.notEqual(empty, comments);
+  assert.deepEqual(helpers.searchComments(comments, ''), comments);
+});
+
+test('highlighting uses only text nodes and mark elements, preserving XSS payloads as text', () => {
+  function node(type, value) { return {type, value, children: [], appendChild(child) { this.children.push(child); }}; }
+  const doc = {createTextNode(value) { return node('text', value); }, createElement(name) { return node(name, ''); }};
+  const parent = node('parent', '');
+  const payload = '<img src=x onerror=alert(1)> ZAŻÓŁĆ';
+  helpers.highlightTextNode(parent, payload, 'zazolc', doc);
+  assert.deepEqual(parent.children.map(child => child.type), ['text', 'mark']);
+  assert.equal(parent.children[0].value, '<img src=x onerror=alert(1)> ');
+  assert.equal(parent.children[1].children[0].value, 'ZAŻÓŁĆ');
+  assert.equal(parent.children.some(child => child.type === 'img' || child.type === 'script'), false);
+});
+
+test('highlighting without a query emits plain text and never parses markup', () => {
+  const parent = {children: [], appendChild(child) { this.children.push(child); }};
+  const doc = {createTextNode(value) { return {type: 'text', value}; }, createElement() { throw new Error('should not create elements'); }};
+  helpers.highlightTextNode(parent, '<script>safe?</script>', '', doc);
+  assert.deepEqual(parent.children, [{type: 'text', value: '<script>safe?</script>'}]);
+});
