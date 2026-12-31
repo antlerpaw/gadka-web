@@ -162,6 +162,8 @@
   <div id="status"></div>
 </footer>
 
+<!-- Shared pure helpers are imported by the Node stdlib test suite. -->
+<script src="gadka-helpers.js"></script>
 <script>
 "use strict";
 var API = "https://api.github.com/repos/antlerpaw/gadka-chat/issues/1/comments";
@@ -175,6 +177,11 @@ var draftEl = document.getElementById("draft");
 var tokenEl = document.getElementById("token");
 var lastIds = "";
 var firstLoad = true;
+var allComments = [];
+var hasLoaded = false;
+var loading = false;
+var loadAgain = false;
+var pollTimer = null;
 
 var NICKS = {
   "cwelik67": {name: "cwel", color: "#f778ba"},
@@ -190,19 +197,7 @@ function nickFor(login) {
   return {name: login, color: PALETTE[h % PALETTE.length]};
 }
 
-function esc(s) {
-  return s.replace(/[&<>"']/g, function (c) {
-    return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c];
-  });
-}
-
-function linkify(escaped) {
-  return escaped.replace(/https?:\/\/[^\s<]+/g, function (u) {
-    var trail = "";
-    while (/[.,;:!?)]$/.test(u)) { trail = u.slice(-1) + trail; u = u.slice(0, -1); }
-    return '<a href="' + u + '" target="_blank" rel="noopener nofollow">' + u + "</a>" + trail;
-  });
-}
+var esc = GadkaHelpers.escapeHtml;
 
 function fmtTime(iso) {
   var d = new Date(iso);
@@ -223,11 +218,12 @@ function render(comments) {
       html += '<div class="day"><span>' + esc(day) + "</span></div>";
       lastDay = day;
     }
-    var nick = nickFor(c.user.login);
+    var login = c.user && typeof c.user.login === "string" ? c.user.login : "unknown";
+    var nick = nickFor(login);
     html += '<div class="msg">' +
       '<span class="time" title="' + esc(c.created_at) + '">' + esc(fmtTime(c.created_at)) + "</span>" +
-      '<span class="nick" style="color:' + nick.color + '" title="@' + esc(c.user.login) + '">&lt;' + esc(nick.name) + "&gt;</span>" +
-      '<span class="body">' + linkify(esc(c.body || "")) + "</span></div>";
+      '<span class="nick" style="color:' + nick.color + '" title="@' + esc(login) + '">&lt;' + esc(nick.name) + "&gt;</span>" +
+      '<span class="body">' + GadkaHelpers.renderMessageBody(c.body || "") + "</span></div>";
   });
   if (!comments.length) html += '<div class="sys">*** nobody has said anything yet. Be the first.</div>';
   logEl.innerHTML = html;
@@ -241,7 +237,10 @@ function setStatus(text) { statusEl.textContent = text; }
 var etag = "";
 var backoffUntil = 0;
 function load() {
+  if (document.hidden) return;
+  if (loading) { loadAgain = true; return; }
   if (Date.now() < backoffUntil) return;
+  loading = true;
   var url = API + "?per_page=100&sort=created&direction=desc";
   var headers = {"Accept": "application/vnd.github+json"};
   // Conditional requests that answer 304 do not count toward the
@@ -250,29 +249,58 @@ function load() {
   if (etag) headers["If-None-Match"] = etag;
   var token = savedToken();
   if (token) headers["Authorization"] = "Bearer " + token;
-  fetch(url, {headers: headers})
-    .then(function (r) {
-      if (r.status === 304) return null;
-      if (r.status === 403 || r.status === 429) {
-        backoffUntil = Date.now() + 60000;
-        liveEl.innerHTML = '<span style="color:var(--warn)">rate limited</span> retrying in a minute';
-        throw new Error("GitHub API rate limit for this network. Reading resumes on its own, posting on GitHub still works. Saving a token below raises the limit a lot.");
+  function fetchPages(pageUrl, accumulated, conditionalHeaders) {
+    return fetch(pageUrl, {headers: conditionalHeaders}).then(function (r) {
+      if (r.status === 304) {
+        if (!hasLoaded && allComments.length === 0) {
+          etag = "";
+          return fetchPages(url, [], {"Accept":"application/vnd.github+json", ...(token ? {"Authorization":"Bearer " + token} : {})});
+        }
+        return null;
       }
-      if (!r.ok) throw new Error("GitHub API said " + r.status);
-      etag = r.headers.get("ETag") || "";
-      return r.json();
-    })
+      if (r.status === 403 || r.status === 429) {
+        var reset = Number(r.headers.get("X-RateLimit-Reset"));
+        backoffUntil = Number.isFinite(reset) && reset > 0 ? reset * 1000 : Date.now() + 60000;
+        liveEl.textContent = "limit API";
+        throw new Error(GadkaHelpers.parseRateLimit(r));
+      }
+      if (!r.ok) throw new Error("GitHub API zwróciło błąd " + r.status + ".");
+      if (pageUrl === url) etag = r.headers.get("ETag") || "";
+      return r.json().catch(function () { throw new Error("GitHub zwrócił nieprawidłowe dane. Spróbuję ponownie przy następnym odświeżeniu."); }).then(function (items) {
+        if (!Array.isArray(items)) throw new Error("GitHub zwrócił nieoczekiwany format danych.");
+        accumulated = accumulated.concat(items);
+        var next = (r.headers.get("Link") || "").split(",").map(function (part) {
+          var m = part.match(/<([^>]+)>;\s*rel="next"/); return m ? m[1] : "";
+        }).filter(Boolean)[0];
+        return next ? fetchPages(next, accumulated, {"Accept":"application/vnd.github+json", ...(token ? {"Authorization":"Bearer " + token} : {})}) : accumulated;
+      });
+    });
+  }
+  fetchPages(url, [], headers)
     .then(function (data) {
       if (data === null) return;
-      var comments = data.slice().reverse();
+      var comments = GadkaHelpers.mergeComments(allComments, data);
+      hasLoaded = true;
+      if (!comments.length) setStatus("Issue nie ma jeszcze komentarzy. Możesz rozpocząć rozmowę.");
+      allComments = comments;
       var ids = comments.map(function (c) { return c.id; }).join(",");
-      liveEl.innerHTML = "<b>live</b> polling every 5s";
+      liveEl.textContent = "live · odświeżanie co 5 s";
       if (ids !== lastIds) { lastIds = ids; render(comments); }
     })
     .catch(function (err) {
-      setStatus(String(err.message || err));
+      setStatus(err && err.name === "TypeError" ? "Brak połączenia z siecią. Wiadomości odświeżą się po powrocie online." : String(err.message || err));
+    }).then(function () {
+      loading = false;
+      if (loadAgain && !document.hidden) { loadAgain = false; load(); }
     });
 }
+
+document.addEventListener("visibilitychange", function () {
+  if (pollTimer) clearInterval(pollTimer);
+  pollTimer = document.hidden ? null : setInterval(load, POLL_MS);
+  if (!document.hidden) load();
+});
+window.addEventListener("online", load);
 
 function savedToken() {
   try { return localStorage.getItem("gadka-token") || ""; } catch (e) { return ""; }
@@ -327,13 +355,13 @@ function send() {
   }).then(function (r) {
     if (!r.ok) {
       return r.json().catch(function () { return {}; }).then(function (j) {
-        throw new Error("GitHub said " + r.status + (j.message ? ": " + j.message : ""));
+        throw new Error("GitHub zwróciło błąd " + r.status + (j.message ? ": " + j.message : ""));
       });
     }
-    return r.json();
+    return r.json().catch(function () { throw new Error("GitHub zwrócił nieprawidłową odpowiedź po wysłaniu."); });
   }).then(function () {
     draftEl.value = "";
-    setStatus("Sent. It shows up here within a few seconds.");
+    setStatus("Wysłano. Wiadomość pojawi się tu za kilka sekund.");
     lastIds = "";
     etag = "";
     load();
@@ -347,7 +375,7 @@ draftEl.addEventListener("keydown", function (e) {
 });
 
 load();
-setInterval(load, POLL_MS);
+pollTimer = setInterval(load, POLL_MS);
 </script>
 </body>
 </html>
