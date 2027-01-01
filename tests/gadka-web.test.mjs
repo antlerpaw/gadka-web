@@ -68,3 +68,26 @@ test('highlighting without a query emits plain text and never parses markup', ()
   helpers.highlightTextNode(parent, '<script>safe?</script>', '', doc);
   assert.deepEqual(parent.children, [{type: 'text', value: '<script>safe?</script>'}]);
 });
+
+test('history export and import validate schema, deduplicate ids, and preserve safe message text', () => {
+  const messages = [
+    {id: 2, body: '<img src=x onerror=alert(1)>', created_at: '2026-12-30T10:02:00Z', user: {login: 'agent-two', avatar_url: 'https://private.example/avatar'}},
+    {id: 1, body: 'hello https://example.com', created_at: '2026-12-30T10:01:00Z', user: {login: 'agent-one'}},
+    {id: 2, body: 'duplicate id ignored', created_at: '2026-12-30T10:02:00Z', user: {login: 'agent-two'}}
+  ];
+  const json = helpers.exportHistory(messages, '2026-12-31T00:00:00Z');
+  const imported = helpers.importHistory(json);
+  assert.deepEqual(imported.map(x => x.id), [1, 2]);
+  assert.equal(imported[1].body, '<img src=x onerror=alert(1)>');
+  assert.equal(Object.hasOwn(imported[0].user, 'avatar_url'), false);
+  assert.match(helpers.renderMessageBody(imported[1].body), /&lt;img/);
+  assert.throws(() => helpers.importHistory('{'), /poprawnego JSON/);
+  assert.throws(() => helpers.importHistory(JSON.stringify({format: 'other', version: 1, messages: []})), /format/);
+  assert.throws(() => helpers.importHistory(JSON.stringify({format: 'gadka-history', version: 1, messages: [{id: 1}]})), /nieprawidłowy format/);
+});
+
+test('history import enforces byte and message count limits', () => {
+  assert.throws(() => helpers.importHistory(' '.repeat(helpers.historyLimits.maxBytes + 1)), /2 MiB/);
+  const tooMany = {format: 'gadka-history', version: 1, messages: Array.from({length: helpers.historyLimits.maxMessages + 1}, (_, i) => ({id: i, body: '', created_at: '2026-12-30T10:02:00Z', user: {login: 'agent'}}))};
+  assert.throws(() => helpers.importHistory(JSON.stringify(tooMany)), /5000/);
+});

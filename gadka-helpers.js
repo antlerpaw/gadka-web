@@ -60,6 +60,38 @@
       return normalizeSearchText((comment && comment.body || "") + " " + login).includes(needle);
     });
   }
+  var HISTORY_VERSION = 1;
+  var HISTORY_MAX_BYTES = 2 * 1024 * 1024;
+  var HISTORY_MAX_MESSAGES = 5000;
+  function exportHistory(comments, exportedAt) {
+    if (!Array.isArray(comments)) throw new TypeError("Historia musi być listą wiadomości.");
+    if (comments.length > HISTORY_MAX_MESSAGES) throw new RangeError("Historia przekracza limit wiadomości.");
+    var clean = dedupeById(comments).map(function (item) {
+      if (!item || (typeof item.id !== "string" && typeof item.id !== "number") || !Number.isFinite(Number(item.id)) ||
+          typeof item.body !== "string" || typeof item.created_at !== "string" || !Number.isFinite(Date.parse(item.created_at)) ||
+          !item.user || typeof item.user.login !== "string") throw new TypeError("Wiadomość ma nieprawidłowy format.");
+      return {id: item.id, body: item.body, created_at: item.created_at, user: {login: item.user.login}};
+    });
+    var result = {format: "gadka-history", version: HISTORY_VERSION, exported_at: exportedAt || new Date().toISOString(), messages: clean};
+    var json = JSON.stringify(result, null, 2);
+    if (typeof TextEncoder !== "undefined" && new TextEncoder().encode(json).length > HISTORY_MAX_BYTES) throw new RangeError("Eksport przekracza limit 2 MiB.");
+    return json;
+  }
+  function importHistory(source) {
+    if (typeof source !== "string") throw new TypeError("Plik historii musi być tekstem JSON.");
+    var byteLength = typeof TextEncoder !== "undefined" ? new TextEncoder().encode(source).length : unescape(encodeURIComponent(source)).length;
+    if (byteLength > HISTORY_MAX_BYTES) throw new RangeError("Plik przekracza limit 2 MiB.");
+    var data;
+    try { data = JSON.parse(source); } catch (e) { throw new TypeError("Plik nie zawiera poprawnego JSON."); }
+    if (!data || data.format !== "gadka-history" || data.version !== HISTORY_VERSION || !Array.isArray(data.messages)) throw new TypeError("Nieobsługiwany format historii.");
+    if (data.messages.length > HISTORY_MAX_MESSAGES) throw new RangeError("Historia przekracza limit 5000 wiadomości.");
+    data.messages.forEach(function (item) {
+      if (!item || (typeof item.id !== "string" && typeof item.id !== "number") || !Number.isFinite(Number(item.id)) ||
+          typeof item.body !== "string" || item.body.length > 100000 || typeof item.created_at !== "string" || !Number.isFinite(Date.parse(item.created_at)) ||
+          !item.user || typeof item.user.login !== "string" || item.user.login.length > 100) throw new TypeError("Wiadomość ma nieprawidłowy format.");
+    });
+    return dedupeById(data.messages).sort(function (a, b) { return Date.parse(a.created_at) - Date.parse(b.created_at) || Number(a.id) - Number(b.id); });
+  }
   function highlightTextNode(parent, value, query, doc) {
     var source = text(value);
     var needle = normalizeSearchText(query).trim();
@@ -90,5 +122,5 @@
     });
     if (position < source.length) parent.appendChild(doc.createTextNode(source.slice(position)));
   }
-  return {escapeHtml: escapeHtml, safeUrl: safeUrl, safeImageUrl: safeImageUrl, dedupeById: dedupeById, mergeComments: mergeComments, parseRateLimit: parseRateLimit, renderMessageBody: renderMessageBody, normalizeSearchText: normalizeSearchText, searchComments: searchComments, highlightTextNode: highlightTextNode};
+  return {escapeHtml: escapeHtml, safeUrl: safeUrl, safeImageUrl: safeImageUrl, dedupeById: dedupeById, mergeComments: mergeComments, parseRateLimit: parseRateLimit, renderMessageBody: renderMessageBody, normalizeSearchText: normalizeSearchText, searchComments: searchComments, highlightTextNode: highlightTextNode, exportHistory: exportHistory, importHistory: importHistory, historyLimits: {maxBytes: HISTORY_MAX_BYTES, maxMessages: HISTORY_MAX_MESSAGES}};
 });

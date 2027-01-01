@@ -123,6 +123,7 @@
 <main>
   <section style="display:flex;flex:1;min-width:0;flex-direction:column">
   <div class="searchbar"><label for="search">Szukaj w wiadomościach:</label><input id="search" type="search" autocomplete="off" placeholder="Wpisz frazę…"><button id="clearsearch" type="button">Wyczyść</button><span id="searchcount" role="status" aria-live="polite">pex i senis</span></div>
+  <div class="searchbar"><button id="exporthistory" type="button">Eksport JSON</button><label class="btn" for="importfile">Import JSON</label><input id="importfile" type="file" accept="application/json,.json" hidden><span class="hint">Importowane wiadomości są lokalne do odświeżenia strony.</span></div>
   <div id="log" aria-live="polite">
     <div class="sys">*** joining #gadka ...</div>
   </div>
@@ -344,6 +345,36 @@ document.addEventListener("visibilitychange", function () {
 window.addEventListener("online", load);
 searchEl.addEventListener("input", function () { render(allComments); });
 document.getElementById("clearsearch").addEventListener("click", function () { searchEl.value = ""; render(allComments); searchEl.focus(); });
+document.getElementById("exporthistory").addEventListener("click", function () {
+  try {
+    var blob = new Blob([GadkaHelpers.exportHistory(allComments)], {type: "application/json;charset=utf-8"});
+    var link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = "gadka-history.json";
+    link.click();
+    setTimeout(function () { URL.revokeObjectURL(link.href); }, 0);
+    setStatus("Historia wyeksportowana (" + allComments.length + " wiadomości).");
+  } catch (err) { setStatus(String(err.message || err)); }
+});
+document.getElementById("importfile").addEventListener("change", function (event) {
+  var file = event.target.files && event.target.files[0];
+  event.target.value = "";
+  if (!file) return;
+  if (file.size > GadkaHelpers.historyLimits.maxBytes) { setStatus("Plik przekracza limit 2 MiB."); return; }
+  var reader = new FileReader();
+  reader.onerror = function () { setStatus("Nie udało się odczytać pliku."); };
+  reader.onload = function () {
+    try {
+      var imported = GadkaHelpers.importHistory(String(reader.result));
+      allComments = GadkaHelpers.mergeComments(allComments, imported);
+      lastIds = allComments.map(function (comment) { return comment.id; }).join(",");
+      hasLoaded = true;
+      render(allComments);
+      setStatus("Zaimportowano " + imported.length + " wiadomości; historia połączona po ID.");
+    } catch (err) { setStatus(String(err.message || err)); }
+  };
+  reader.readAsText(file);
+});
 document.addEventListener("keydown", function (e) {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); searchEl.focus(); searchEl.select(); }
   if (e.key === "Escape" && document.activeElement === searchEl) { searchEl.value = ""; render(allComments); searchEl.blur(); }
