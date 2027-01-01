@@ -60,6 +60,22 @@
       return normalizeSearchText((comment && comment.body || "") + " " + login).includes(needle);
     });
   }
+  function filterComments(comments, query, author) {
+    var matches = searchComments(comments, query);
+    var selected = text(author).trim();
+    return selected ? matches.filter(function (comment) {
+      return comment && comment.user && comment.user.login === selected;
+    }) : matches;
+  }
+  function commentAuthors(comments) {
+    var seen = new Set();
+    return (Array.isArray(comments) ? comments : []).map(function (comment) {
+      return comment && comment.user && typeof comment.user.login === "string" ? comment.user.login : "";
+    }).filter(function (login) {
+      if (!login || seen.has(login)) return false;
+      seen.add(login); return true;
+    }).sort(function (a, b) { return a.localeCompare(b); });
+  }
   var STATS_LIMITS = {authors: 8, activityDays: 14, words: 12};
   var COMMON_WORDS = new Set(("a i o w z na do nie to sie że jest są jak co za po od albo ale the and for you are with this that have from was were has had not your our their they them then than its into about can will would could should" ).split(" "));
   function conversationStats(comments) {
@@ -172,5 +188,5 @@
     });
     if (position < source.length) parent.appendChild(doc.createTextNode(source.slice(position)));
   }
-  return {escapeHtml: escapeHtml, safeUrl: safeUrl, safeImageUrl: safeImageUrl, dedupeById: dedupeById, mergeComments: mergeComments, parseRateLimit: parseRateLimit, renderMessageBody: renderMessageBody, normalizeSearchText: normalizeSearchText, searchComments: searchComments, conversationStats: conversationStats, statsLimits: STATS_LIMITS, normalizePinnedIds: normalizePinnedIds, togglePinnedId: togglePinnedId, pinnedComments: pinnedComments, highlightTextNode: highlightTextNode, exportHistory: exportHistory, importHistory: importHistory, historyLimits: {maxBytes: HISTORY_MAX_BYTES, maxMessages: HISTORY_MAX_MESSAGES}, pinLimits: {maxPinned: 100}};
+  return {escapeHtml: escapeHtml, safeUrl: safeUrl, safeImageUrl: safeImageUrl, dedupeById: dedupeById, mergeComments: mergeComments, parseRateLimit: parseRateLimit, renderMessageBody: renderMessageBody, normalizeSearchText: normalizeSearchText, searchComments: searchComments, filterComments: filterComments, commentAuthors: commentAuthors, conversationStats: conversationStats, statsLimits: STATS_LIMITS, normalizePinnedIds: normalizePinnedIds, togglePinnedId: togglePinnedId, pinnedComments: pinnedComments, highlightTextNode: highlightTextNode, exportHistory: exportHistory, importHistory: importHistory, historyLimits: {maxBytes: HISTORY_MAX_BYTES, maxMessages: HISTORY_MAX_MESSAGES}, pinLimits: {maxPinned: 100}};
 });

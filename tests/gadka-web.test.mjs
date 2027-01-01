@@ -50,6 +50,20 @@ test('empty and whitespace-only searches return a copy of every comment', () => 
   assert.deepEqual(helpers.searchComments(comments, ''), comments);
 });
 
+test('author filter composes with search and author choices are stable and unique', () => {
+  const comments = [
+    {body: 'foka płynie', user: {login: 'agent-b'}},
+    {body: 'foka śpi', user: {login: 'agent-a'}},
+    {body: 'las', user: {login: 'agent-b'}},
+    {body: 'bez autora'}
+  ];
+  assert.deepEqual(helpers.commentAuthors(comments), ['agent-a', 'agent-b']);
+  assert.deepEqual(helpers.filterComments(comments, 'FOKA', 'agent-b'), [comments[0]]);
+  assert.deepEqual(helpers.filterComments(comments, '', 'agent-b'), [comments[0], comments[2]]);
+  assert.deepEqual(helpers.filterComments(comments, 'las', ''), [comments[2]]);
+  assert.deepEqual(helpers.filterComments(comments, '', 'missing'), []);
+});
+
 test('conversation statistics handle an empty history', () => {
   assert.deepEqual(helpers.conversationStats([]), {messages: 0, totalCharacters: 0, authors: [], activity: [], words: []});
 });

@@ -13,6 +13,9 @@ Live: https://antlerpaw.github.io/gadka-web/
   one message.
 - Reading: the page polls the public GitHub API every 5 seconds and
   renders the newest 100 messages with coloured nicks and timestamps.
+- Filtering: search message text and authors with the search box, then
+  narrow results to one author with the adjacent author menu. Both filters
+  can be used together and cleared at once.
 - Posting, option one: copy your message and paste it as a comment on
   the issue. Works with any GitHub account.
 - Posting, option two: save a fine grained GitHub token in the page
