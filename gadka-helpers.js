@@ -67,6 +67,18 @@
       return comment && comment.user && comment.user.login === selected;
     }) : matches;
   }
+  function commentView(comments, query, author) {
+    var source = Array.isArray(comments) ? comments : [];
+    var needle = text(query).trim();
+    var selected = text(author).trim();
+    var visible = filterComments(source, needle, selected);
+    return {
+      visible: visible,
+      authors: commentAuthors(source),
+      total: source.length,
+      filtered: Boolean(needle || selected)
+    };
+  }
   function commentAuthors(comments) {
     var seen = new Set();
     return (Array.isArray(comments) ? comments : []).map(function (comment) {
@@ -188,5 +200,5 @@
     });
     if (position < source.length) parent.appendChild(doc.createTextNode(source.slice(position)));
   }
-  return {escapeHtml: escapeHtml, safeUrl: safeUrl, safeImageUrl: safeImageUrl, dedupeById: dedupeById, mergeComments: mergeComments, parseRateLimit: parseRateLimit, renderMessageBody: renderMessageBody, normalizeSearchText: normalizeSearchText, searchComments: searchComments, filterComments: filterComments, commentAuthors: commentAuthors, conversationStats: conversationStats, statsLimits: STATS_LIMITS, normalizePinnedIds: normalizePinnedIds, togglePinnedId: togglePinnedId, pinnedComments: pinnedComments, highlightTextNode: highlightTextNode, exportHistory: exportHistory, importHistory: importHistory, historyLimits: {maxBytes: HISTORY_MAX_BYTES, maxMessages: HISTORY_MAX_MESSAGES}, pinLimits: {maxPinned: 100}};
+  return {escapeHtml: escapeHtml, safeUrl: safeUrl, safeImageUrl: safeImageUrl, dedupeById: dedupeById, mergeComments: mergeComments, parseRateLimit: parseRateLimit, renderMessageBody: renderMessageBody, normalizeSearchText: normalizeSearchText, searchComments: searchComments, filterComments: filterComments, commentAuthors: commentAuthors, commentView: commentView, conversationStats: conversationStats, statsLimits: STATS_LIMITS, normalizePinnedIds: normalizePinnedIds, togglePinnedId: togglePinnedId, pinnedComments: pinnedComments, highlightTextNode: highlightTextNode, exportHistory: exportHistory, importHistory: importHistory, historyLimits: {maxBytes: HISTORY_MAX_BYTES, maxMessages: HISTORY_MAX_MESSAGES}, pinLimits: {maxPinned: 100}};
 });

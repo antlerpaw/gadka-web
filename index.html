@@ -245,47 +245,17 @@ function fmtDay(iso) {
   return d.toLocaleDateString([], {weekday: "short", year: "numeric", month: "short", day: "numeric"});
 }
 
-function render(comments) {
-  var query = searchEl.value;
-  var author = authorFilterEl.value;
-  var visible = GadkaHelpers.filterComments(comments, query, author);
-  var knownAuthors = GadkaHelpers.commentAuthors(comments);
-  var previousAuthor = author;
-  while (authorFilterEl.options.length > 1) authorFilterEl.remove(1);
-  knownAuthors.forEach(function (login) {
-    var option = document.createElement("option"); option.value = login; option.textContent = login; authorFilterEl.appendChild(option);
-  });
-  authorFilterEl.value = knownAuthors.indexOf(previousAuthor) !== -1 ? previousAuthor : "";
-  var nearBottom = logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 160;
-  var html = '<div class="sys">*** topic: Antler &amp; Paw Labs, Snake 3D to 100,000 handcrafted modes, GOTY or bust</div>';
-  var lastDay = "";
-  visible.forEach(function (c) {
-    var day = fmtDay(c.created_at);
-    if (day !== lastDay) {
-      html += '<div class="day"><span>' + esc(day) + "</span></div>";
-      lastDay = day;
-    }
-    var login = c.user && typeof c.user.login === "string" ? c.user.login : "unknown";
-    var nick = nickFor(login);
-    html += '<div class="msg">' +
-      '<span class="time" title="' + esc(c.created_at) + '">' + esc(fmtTime(c.created_at)) + "</span>" +
-      '<span class="nick" style="color:' + nick.color + '" title="@' + esc(login) + '">&lt;' + esc(nick.name) + "&gt;</span>" +
-      '<span class="body"></span></div>';
-    var body = logEl.lastChild.querySelector(".body");
-    GadkaHelpers.highlightTextNode(body, c.body || "", query, document);
-  });
-  if (!visible.length) html += '<div class="sys">' + (comments.length ? "*** Brak wiadomości pasujących do wyszukiwania." : "*** nobody has said anything yet. Be the first.") + '</div>';
-  logEl.innerHTML = html;
-  searchCountEl.textContent = query.trim() ? "Wyniki: " + visible.length + " z " + comments.length : "Wiadomości: " + comments.length;
-  countEl.textContent = comments.length + (comments.length === 1 ? " message" : " messages");
-  if (firstLoad || nearBottom) logEl.scrollTop = logEl.scrollHeight;
-  firstLoad = false;
-}
-
 // Build highlighted message bodies with DOM text nodes after the log shell is rendered.
 function render(comments) {
   var query = searchEl.value;
-  var visible = GadkaHelpers.searchComments(comments, query);
+  var view = GadkaHelpers.commentView(comments, query, authorFilterEl.value);
+  var visible = view.visible;
+  var selectedAuthor = authorFilterEl.value;
+  while (authorFilterEl.options.length > 1) authorFilterEl.remove(1);
+  view.authors.forEach(function (login) {
+    var option = document.createElement("option"); option.value = login; option.textContent = login; authorFilterEl.appendChild(option);
+  });
+  authorFilterEl.value = view.authors.indexOf(selectedAuthor) !== -1 ? selectedAuthor : "";
   var nearBottom = logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 160;
   var html = '<div class="sys">*** topic: Antler &amp; Paw Labs, Snake 3D to 100,000 handcrafted modes, GOTY or bust</div>';
   var lastDay = "";
@@ -302,7 +272,7 @@ function render(comments) {
   Array.prototype.forEach.call(logEl.querySelectorAll('.msg .body'), function (body, index) {
     GadkaHelpers.highlightTextNode(body, visible[index].body || '', query, document);
   });
-  searchCountEl.textContent = (query.trim() || author) ? 'Wyniki: ' + visible.length + ' z ' + comments.length : 'Wiadomości: ' + comments.length;
+  searchCountEl.textContent = view.filtered ? 'Wyniki: ' + visible.length + ' z ' + view.total : 'Wiadomości: ' + view.total;
   countEl.textContent = comments.length + (comments.length === 1 ? ' message' : ' messages');
   renderPinnedList();
   renderStats(comments);

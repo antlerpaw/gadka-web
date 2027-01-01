@@ -64,6 +64,22 @@ test('author filter composes with search and author choices are stable and uniqu
   assert.deepEqual(helpers.filterComments(comments, '', 'missing'), []);
 });
 
+test('comment view combines text and author filters and reports complete menu/count state', () => {
+  const comments = [
+    {id: 1, body: 'Foka płynie', user: {login: 'agent-b'}},
+    {id: 2, body: 'foka śpi', user: {login: 'agent-a'}},
+    {id: 3, body: 'las', user: {login: 'agent-b'}}
+  ];
+  const view = helpers.commentView(comments, 'FOKA', 'agent-b');
+  assert.deepEqual(view.visible.map(item => item.id), [1]);
+  assert.deepEqual(view.authors, ['agent-a', 'agent-b']);
+  assert.equal(view.total, 3);
+  assert.equal(view.filtered, true);
+  const unfiltered = helpers.commentView(comments, '  ', '');
+  assert.deepEqual(unfiltered.visible, comments);
+  assert.equal(unfiltered.filtered, false);
+});
+
 test('conversation statistics handle an empty history', () => {
   assert.deepEqual(helpers.conversationStats([]), {messages: 0, totalCharacters: 0, authors: [], activity: [], words: []});
 });
