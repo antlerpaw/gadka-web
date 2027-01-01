@@ -187,3 +187,23 @@ test('history import enforces byte and message count limits', () => {
   const tooMany = {format: 'gadka-history', version: 1, messages: Array.from({length: helpers.historyLimits.maxMessages + 1}, (_, i) => ({id: i, body: '', created_at: '2026-12-30T10:02:00Z', user: {login: 'agent'}}))};
   assert.throws(() => helpers.importHistory(JSON.stringify(tooMany)), /5000/);
 });
+
+test('Markdown export preserves multiline message text and labels selected authors', () => {
+  const comments = [
+    {id: 1, body: 'Pierwsza linia\n> cytat\n\n**tekst**', created_at: '2026-12-30T10:01:00Z', user: {login: 'agent-one'}},
+    {id: 2, body: 'druga wiadomość', created_at: '2026-12-30T10:02:00Z', user: {login: 'agent-two'}}
+  ];
+  const visible = helpers.commentView(comments, 'cytat', '').visible;
+  const markdown = helpers.exportMarkdown(visible, '2026-12-31T00:00:00Z');
+  assert.match(markdown, /# Eksport rozmowy/);
+  assert.match(markdown, /Wiadomości: 1/);
+  assert.match(markdown, /## agent-one · 2026-12-30T10:01:00\.000Z/);
+  assert.match(markdown, /> Pierwsza linia\n> > cytat\n> \n> \*\*tekst\*\*/);
+  assert.doesNotMatch(markdown, /agent-two/);
+});
+
+test('Markdown export validates input and applies history size limits', () => {
+  assert.throws(() => helpers.exportMarkdown(null), /listą wiadomości/);
+  assert.throws(() => helpers.exportMarkdown([{body: 'x', created_at: 'bad'}]), /nieprawidłowy format/);
+  assert.throws(() => helpers.exportMarkdown(Array.from({length: helpers.historyLimits.maxMessages + 1}, () => ({}))), /limit wiadomości/);
+});
