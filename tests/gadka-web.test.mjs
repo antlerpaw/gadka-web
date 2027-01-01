@@ -50,6 +50,24 @@ test('empty and whitespace-only searches return a copy of every comment', () => 
   assert.deepEqual(helpers.searchComments(comments, ''), comments);
 });
 
+test('przypięcia normalizują identyfikatory, usuwają duplikaty i ignorują uszkodzone dane', () => {
+  assert.deepEqual(helpers.normalizePinnedIds(['3', 3, '', null, '4']), ['3', '4']);
+  assert.deepEqual(helpers.normalizePinnedIds('{"ids":[]}'), []);
+  assert.deepEqual(helpers.normalizePinnedIds(['1', '2', '3'], 2), ['1', '2']);
+});
+
+test('przypinanie przełącza stan, zachowuje kolejność i respektuje limit', () => {
+  assert.deepEqual(helpers.togglePinnedId(['8'], 9), ['8', '9']);
+  assert.deepEqual(helpers.togglePinnedId(['8', '9'], 8), ['9']);
+  assert.throws(() => helpers.togglePinnedId(['8'], 9, 1), /najwyżej 1/);
+  assert.throws(() => helpers.togglePinnedId([], ''), /Nieprawidłowe ID/);
+});
+
+test('lista przypiętych wiadomości pokazuje tylko dostępne komentarze w kolejności czatu', () => {
+  const comments = [{id: 1, body: 'pierwsza'}, {id: 2, body: 'druga'}, {id: 3, body: 'trzecia'}];
+  assert.deepEqual(helpers.pinnedComments(comments, ['3', '1', '404']).map(x => x.id), [1, 3]);
+});
+
 test('highlighting uses only text nodes and mark elements, preserving XSS payloads as text', () => {
   function node(type, value) { return {type, value, children: [], appendChild(child) { this.children.push(child); }}; }
   const doc = {createTextNode(value) { return node('text', value); }, createElement(name) { return node(name, ''); }};

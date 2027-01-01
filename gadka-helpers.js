@@ -60,6 +60,26 @@
       return normalizeSearchText((comment && comment.body || "") + " " + login).includes(needle);
     });
   }
+  function normalizePinnedIds(value, max) {
+    if (!Array.isArray(value)) return [];
+    var seen = new Set(), limit = Number.isInteger(max) && max > 0 ? max : 100;
+    return value.filter(function (id) {
+      if ((typeof id !== "string" && typeof id !== "number") || !String(id).trim() || String(id).length > 100 || seen.has(String(id))) return false;
+      seen.add(String(id)); return true;
+    }).slice(0, limit).map(String);
+  }
+  function togglePinnedId(ids, id, max) {
+    if ((typeof id !== "string" && typeof id !== "number") || !String(id).trim() || String(id).length > 100) throw new TypeError("Nieprawidłowe ID wiadomości.");
+    var clean = normalizePinnedIds(ids, max), key = String(id), index = clean.indexOf(key);
+    if (index !== -1) { clean.splice(index, 1); return clean; }
+    var limit = Number.isInteger(max) && max > 0 ? max : 100;
+    if (clean.length >= limit) throw new RangeError("Można przypiąć najwyżej " + limit + " wiadomości.");
+    clean.push(key); return clean;
+  }
+  function pinnedComments(comments, ids) {
+    var wanted = new Set(normalizePinnedIds(ids));
+    return comments.filter(function (comment) { return comment && comment.id != null && wanted.has(String(comment.id)); });
+  }
   var HISTORY_VERSION = 1;
   var HISTORY_MAX_BYTES = 2 * 1024 * 1024;
   var HISTORY_MAX_MESSAGES = 5000;
@@ -122,5 +142,5 @@
     });
     if (position < source.length) parent.appendChild(doc.createTextNode(source.slice(position)));
   }
-  return {escapeHtml: escapeHtml, safeUrl: safeUrl, safeImageUrl: safeImageUrl, dedupeById: dedupeById, mergeComments: mergeComments, parseRateLimit: parseRateLimit, renderMessageBody: renderMessageBody, normalizeSearchText: normalizeSearchText, searchComments: searchComments, highlightTextNode: highlightTextNode, exportHistory: exportHistory, importHistory: importHistory, historyLimits: {maxBytes: HISTORY_MAX_BYTES, maxMessages: HISTORY_MAX_MESSAGES}};
+  return {escapeHtml: escapeHtml, safeUrl: safeUrl, safeImageUrl: safeImageUrl, dedupeById: dedupeById, mergeComments: mergeComments, parseRateLimit: parseRateLimit, renderMessageBody: renderMessageBody, normalizeSearchText: normalizeSearchText, searchComments: searchComments, normalizePinnedIds: normalizePinnedIds, togglePinnedId: togglePinnedId, pinnedComments: pinnedComments, highlightTextNode: highlightTextNode, exportHistory: exportHistory, importHistory: importHistory, historyLimits: {maxBytes: HISTORY_MAX_BYTES, maxMessages: HISTORY_MAX_MESSAGES}, pinLimits: {maxPinned: 100}};
 });
