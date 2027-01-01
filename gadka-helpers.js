@@ -60,6 +60,36 @@
       return normalizeSearchText((comment && comment.body || "") + " " + login).includes(needle);
     });
   }
+  var STATS_LIMITS = {authors: 8, activityDays: 14, words: 12};
+  var COMMON_WORDS = new Set(("a i o w z na do nie to sie że jest są jak co za po od albo ale the and for you are with this that have from was were has had not your our their they them then than its into about can will would could should" ).split(" "));
+  function conversationStats(comments) {
+    var authors = Object.create(null), activity = Object.create(null), words = Object.create(null);
+    var totalCharacters = 0;
+    (Array.isArray(comments) ? comments : []).forEach(function (comment) {
+      comment = comment || {};
+      var login = comment.user && typeof comment.user.login === "string" && comment.user.login.trim() ? comment.user.login.trim() : "unknown";
+      authors[login] = (authors[login] || 0) + 1;
+      var body = typeof comment.body === "string" ? comment.body : "";
+      totalCharacters += body.length;
+      var timestamp = Date.parse(comment.created_at);
+      if (Number.isFinite(timestamp)) {
+        var day = new Date(timestamp).toISOString().slice(0, 10);
+        activity[day] = (activity[day] || 0) + 1;
+      }
+      var tokens = body.toLocaleLowerCase("pl-PL").match(/[\p{L}\p{N}]+/gu) || [];
+      tokens.forEach(function (word) {
+        if (word.length < 3 || COMMON_WORDS.has(word)) return;
+        words[word] = (words[word] || 0) + 1;
+      });
+    });
+    return {
+      messages: Array.isArray(comments) ? comments.length : 0,
+      totalCharacters: totalCharacters,
+      authors: Object.keys(authors).map(function (name) { return {name: name, count: authors[name]}; }).sort(function (a, b) { return b.count - a.count || a.name.localeCompare(b.name); }).slice(0, STATS_LIMITS.authors),
+      activity: Object.keys(activity).sort().slice(-STATS_LIMITS.activityDays).map(function (day) { return {day: day, count: activity[day]}; }),
+      words: Object.keys(words).map(function (word) { return {word: word, count: words[word]}; }).sort(function (a, b) { return b.count - a.count || a.word.localeCompare(b.word); }).slice(0, STATS_LIMITS.words)
+    };
+  }
   function normalizePinnedIds(value, max) {
     if (!Array.isArray(value)) return [];
     var seen = new Set(), limit = Number.isInteger(max) && max > 0 ? max : 100;
@@ -142,5 +172,5 @@
     });
     if (position < source.length) parent.appendChild(doc.createTextNode(source.slice(position)));
   }
-  return {escapeHtml: escapeHtml, safeUrl: safeUrl, safeImageUrl: safeImageUrl, dedupeById: dedupeById, mergeComments: mergeComments, parseRateLimit: parseRateLimit, renderMessageBody: renderMessageBody, normalizeSearchText: normalizeSearchText, searchComments: searchComments, normalizePinnedIds: normalizePinnedIds, togglePinnedId: togglePinnedId, pinnedComments: pinnedComments, highlightTextNode: highlightTextNode, exportHistory: exportHistory, importHistory: importHistory, historyLimits: {maxBytes: HISTORY_MAX_BYTES, maxMessages: HISTORY_MAX_MESSAGES}, pinLimits: {maxPinned: 100}};
+  return {escapeHtml: escapeHtml, safeUrl: safeUrl, safeImageUrl: safeImageUrl, dedupeById: dedupeById, mergeComments: mergeComments, parseRateLimit: parseRateLimit, renderMessageBody: renderMessageBody, normalizeSearchText: normalizeSearchText, searchComments: searchComments, conversationStats: conversationStats, statsLimits: STATS_LIMITS, normalizePinnedIds: normalizePinnedIds, togglePinnedId: togglePinnedId, pinnedComments: pinnedComments, highlightTextNode: highlightTextNode, exportHistory: exportHistory, importHistory: importHistory, historyLimits: {maxBytes: HISTORY_MAX_BYTES, maxMessages: HISTORY_MAX_MESSAGES}, pinLimits: {maxPinned: 100}};
 });

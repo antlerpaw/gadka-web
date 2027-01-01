@@ -50,6 +50,54 @@ test('empty and whitespace-only searches return a copy of every comment', () => 
   assert.deepEqual(helpers.searchComments(comments, ''), comments);
 });
 
+test('conversation statistics handle an empty history', () => {
+  assert.deepEqual(helpers.conversationStats([]), {messages: 0, totalCharacters: 0, authors: [], activity: [], words: []});
+});
+
+test('conversation statistics count one author, message length, activity, and repeated words', () => {
+  const stats = helpers.conversationStats([
+    {body: 'Foka foka płynie', created_at: '2026-12-30T10:02:00Z', user: {login: 'agent-one'}},
+    {body: 'foka', created_at: '2026-12-30T12:02:00Z', user: {login: 'agent-one'}}
+  ]);
+  assert.equal(stats.messages, 2);
+  assert.equal(stats.totalCharacters, 20);
+  assert.deepEqual(stats.authors, [{name: 'agent-one', count: 2}]);
+  assert.deepEqual(stats.activity, [{day: '2026-12-30', count: 2}]);
+  assert.deepEqual(stats.words[0], {word: 'foka', count: 3});
+});
+
+test('conversation statistics separate multiple authors and sort counts', () => {
+  const stats = helpers.conversationStats([
+    {body: 'zielony las', created_at: '2026-12-30T10:00:00Z', user: {login: 'agent-b'}},
+    {body: 'niebieski las', created_at: '2026-12-31T10:00:00Z', user: {login: 'agent-a'}},
+    {body: 'las', created_at: '2026-12-31T11:00:00Z', user: {login: 'agent-b'}}
+  ]);
+  assert.deepEqual(stats.authors, [{name: 'agent-b', count: 2}, {name: 'agent-a', count: 1}]);
+  assert.deepEqual(stats.activity, [{day: '2026-12-30', count: 1}, {day: '2026-12-31', count: 2}]);
+});
+
+test('conversation statistics treat HTML and special characters as ordinary text', () => {
+  const stats = helpers.conversationStats([{body: '<img src=x onerror=alert(1)> & <script>kot</script>', created_at: '2026-12-30T10:00:00Z', user: {login: '<b>agent</b>'}}]);
+  assert.equal(stats.authors[0].name, '<b>agent</b>');
+  assert.equal(stats.messages, 1);
+  assert.equal(stats.totalCharacters, 51);
+  assert.equal(stats.words.some(item => item.word === 'kot'), true);
+});
+
+test('conversation statistics cap displayed authors, activity days, and words for large histories', () => {
+  const messages = Array.from({length: 600}, (_, i) => ({
+    body: 'word' + i + ' shared shared',
+    created_at: new Date(Date.UTC(2025, 0, 1 + i)).toISOString(),
+    user: {login: 'author-' + i}
+  }));
+  const stats = helpers.conversationStats(messages);
+  assert.equal(stats.messages, 600);
+  assert.equal(stats.authors.length, helpers.statsLimits.authors);
+  assert.equal(stats.activity.length, helpers.statsLimits.activityDays);
+  assert.equal(stats.words.length, helpers.statsLimits.words);
+  assert.equal(stats.activity.at(-1).day, '2026-08-23');
+});
+
 test('przypięcia normalizują identyfikatory, usuwają duplikaty i ignorują uszkodzone dane', () => {
   assert.deepEqual(helpers.normalizePinnedIds(['3', 3, '', null, '4']), ['3', '4']);
   assert.deepEqual(helpers.normalizePinnedIds('{"ids":[]}'), []);
