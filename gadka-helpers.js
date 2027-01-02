@@ -29,7 +29,7 @@
     });
   }
   function mergeComments(previous, incoming) {
-    return dedupeById(previous.concat(incoming)).sort(function (a, b) {
+    return dedupeById(incoming.concat(previous)).sort(function (a, b) {
       var time = Date.parse(a.created_at) - Date.parse(b.created_at);
       return time || (Number(a.id) - Number(b.id));
     });
