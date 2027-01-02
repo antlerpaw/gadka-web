@@ -215,3 +215,20 @@ test('Markdown export validates input and applies history size limits', () => {
   assert.throws(() => helpers.exportMarkdown([{body: 'x', created_at: 'bad'}]), /nieprawidłowy format/);
   assert.throws(() => helpers.exportMarkdown(Array.from({length: helpers.historyLimits.maxMessages + 1}, () => ({}))), /limit wiadomości/);
 });
+
+test('date range uses local calendar days and composes with search and author filters', () => {
+  const stamp = (day, hour) => new Date(2026, 11, day, hour).toISOString();
+  const comments = [
+    {id: 1, body: 'foka', created_at: stamp(29, 23), user: {login: 'agent-a'}},
+    {id: 2, body: 'foka', created_at: stamp(30, 0), user: {login: 'agent-a'}},
+    {id: 3, body: 'foka', created_at: stamp(30, 23), user: {login: 'agent-b'}},
+    {id: 4, body: 'las', created_at: stamp(31, 0), user: {login: 'agent-a'}},
+    {id: 5, body: 'foka', created_at: 'invalid', user: {login: 'agent-a'}}
+  ];
+  assert.deepEqual(helpers.commentView(comments, 'foka', 'agent-a', '2026-12-30', '2026-12-30').visible.map(x => x.id), [2]);
+  assert.deepEqual(helpers.commentView(comments, '', '', '2026-12-30', '').visible.map(x => x.id), [2, 3, 4]);
+  assert.deepEqual(helpers.commentView(comments, '', '', '', '2026-12-30').visible.map(x => x.id), [1, 2, 3]);
+  assert.deepEqual(helpers.commentView(comments, '', '', '2026-12-31', '2026-12-30').visible, []);
+  assert.equal(helpers.commentView(comments, '', '', '2026-12-30', '').filtered, true);
+  assert.deepEqual(helpers.commentView(comments, '', '').visible, comments);
+});

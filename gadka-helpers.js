@@ -72,16 +72,26 @@
     if (newestFirst) ordered.reverse();
     return ordered;
   }
-  function commentView(comments, query, author) {
+  // pex i senis: dates follow the same local calendar as the chat timestamps.
+  function filterByDate(comments, from, to) {
+    if (!from && !to) return comments.slice();
+    return comments.filter(function (comment) {
+      var date = new Date(comment && comment.created_at);
+      if (!Number.isFinite(date.getTime())) return false;
+      var day = date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0") + "-" + String(date.getDate()).padStart(2, "0");
+      return (!from || day >= from) && (!to || day <= to);
+    });
+  }
+  function commentView(comments, query, author, from, to) {
     var source = Array.isArray(comments) ? comments : [];
     var needle = text(query).trim();
     var selected = text(author).trim();
-    var visible = filterComments(source, needle, selected);
+    var visible = filterByDate(filterComments(source, needle, selected), from, to);
     return {
       visible: visible,
       authors: commentAuthors(source),
       total: source.length,
-      filtered: Boolean(needle || selected)
+      filtered: Boolean(needle || selected || from || to)
     };
   }
   function commentAuthors(comments) {

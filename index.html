@@ -41,7 +41,7 @@
   .searchbar label{color:var(--muted);font-size:13px}
   #search{flex:1;min-width:180px;max-width:520px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font:inherit;font-size:13px}
   #search:focus{outline:2px solid var(--accent);outline-offset:-1px}
-  #author-filter{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font:inherit;font-size:13px;max-width:220px}
+  #date-from, #date-to, #author-filter{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font:inherit;font-size:13px;max-width:220px}
   #searchcount{color:var(--muted);font-size:12.5px}
   .msg mark{background:#f778ba;color:#1a0b14;border-radius:2px}
   aside{
@@ -141,7 +141,7 @@
 
 <main>
   <section style="display:flex;flex:1;min-width:0;flex-direction:column">
-  <div class="searchbar"><label for="search">Szukaj w wiadomościach:</label><input id="search" type="search" autocomplete="off" placeholder="Wpisz frazę…"><label for="author-filter">Autor:</label><select id="author-filter"><option value="">Wszyscy autorzy</option></select><button id="clearsearch" type="button">Wyczyść filtry</button><button id="order-messages" type="button" aria-pressed="false">Najnowsze na dole</button><span id="searchcount" role="status" aria-live="polite">pex i senis</span></div>
+  <div class="searchbar"><label for="search">Szukaj w wiadomościach:</label><input id="search" type="search" autocomplete="off" placeholder="Wpisz frazę…"><label for="author-filter">Autor:</label><select id="author-filter"><option value="">Wszyscy autorzy</option></select><label for="date-from">Od:</label><input id="date-from" type="date"><label for="date-to">Do:</label><input id="date-to" type="date"><button id="clearsearch" type="button">Wyczyść filtry</button><button id="order-messages" type="button" aria-pressed="false">Najnowsze na dole</button><span id="searchcount" role="status" aria-live="polite">pex i senis</span></div>
   <div class="searchbar"><button id="exporthistory" type="button">Eksport JSON</button><button id="exportmarkdown" type="button">Eksport widoku Markdown</button><label class="btn" for="importfile">Import JSON</label><input id="importfile" type="file" accept="application/json,.json" hidden><span class="hint">Importowane wiadomości są lokalne do odświeżenia strony.</span></div>
   <section class="pins" aria-labelledby="pins-title"><h2 id="pins-title">Przypięte wiadomości</h2><div id="pins-list" class="pins-list" aria-live="polite"></div></section>
   <section class="stats" aria-labelledby="stats-title"><h2 id="stats-title">Statystyki rozmowy</h2><div class="stats-grid" id="stats-grid" aria-live="polite"></div></section>
@@ -207,6 +207,8 @@ var liveEl = document.getElementById("livepill");
 var draftEl = document.getElementById("draft");
 var searchEl = document.getElementById("search");
 var authorFilterEl = document.getElementById("author-filter");
+var dateFromEl = document.getElementById("date-from");
+var dateToEl = document.getElementById("date-to");
 var searchCountEl = document.getElementById("searchcount");
 var tokenEl = document.getElementById("token");
 var pinsListEl = document.getElementById("pins-list");
@@ -247,9 +249,15 @@ function fmtDay(iso) {
 }
 
 // Build highlighted message bodies with DOM text nodes after the log shell is rendered.
+function currentView(comments) {
+  return GadkaHelpers.commentView(comments, searchEl.value, authorFilterEl.value, dateFromEl.value, dateToEl.value);
+}
+function clearFilters() {
+  searchEl.value = ""; authorFilterEl.value = ""; dateFromEl.value = ""; dateToEl.value = "";
+}
 function render(comments) {
   var query = searchEl.value;
-  var view = GadkaHelpers.commentView(comments, query, authorFilterEl.value);
+  var view = currentView(comments);
   var visible = GadkaHelpers.orderComments(view.visible, newestFirst);
   var selectedAuthor = authorFilterEl.value;
   while (authorFilterEl.options.length > 1) authorFilterEl.remove(1);
@@ -273,7 +281,7 @@ function render(comments) {
   Array.prototype.forEach.call(logEl.querySelectorAll('.msg .body'), function (body, index) {
     GadkaHelpers.highlightTextNode(body, visible[index].body || '', query, document);
   });
-  searchCountEl.textContent = view.filtered ? 'Wyniki: ' + visible.length + ' z ' + view.total : 'Wiadomości: ' + view.total;
+  searchCountEl.textContent = dateFromEl.value && dateToEl.value && dateFromEl.value > dateToEl.value ? 'Data początkowa jest późniejsza niż końcowa.' : view.filtered ? 'Wyniki: ' + visible.length + ' z ' + view.total : 'Wiadomości: ' + view.total;
   countEl.textContent = comments.length + (comments.length === 1 ? ' message' : ' messages');
   renderPinnedList();
   renderStats(comments);
@@ -331,7 +339,7 @@ function renderPinnedList() {
 pinsListEl.addEventListener("click", function (event) {
   var button = event.target.closest("[data-jump-id]");
   if (!button) return;
-  searchEl.value = ""; render(allComments);
+  clearFilters(); render(allComments);
   var target = document.getElementById("msg-" + button.getAttribute("data-jump-id"));
   if (target) { target.scrollIntoView({behavior:"smooth", block:"center"}); target.focus(); }
 });
@@ -415,13 +423,15 @@ document.addEventListener("visibilitychange", function () {
 window.addEventListener("online", load);
 searchEl.addEventListener("input", function () { render(allComments); });
 authorFilterEl.addEventListener("change", function () { render(allComments); });
+dateFromEl.addEventListener("change", function () { render(allComments); });
+dateToEl.addEventListener("change", function () { render(allComments); });
 document.getElementById("order-messages").addEventListener("click", function (event) {
   newestFirst = !newestFirst;
   event.currentTarget.textContent = newestFirst ? "Najnowsze na górze" : "Najnowsze na dole";
   event.currentTarget.setAttribute("aria-pressed", String(newestFirst));
   render(allComments);
 });
-document.getElementById("clearsearch").addEventListener("click", function () { searchEl.value = ""; authorFilterEl.value = ""; render(allComments); searchEl.focus(); });
+document.getElementById("clearsearch").addEventListener("click", function () { clearFilters(); render(allComments); searchEl.focus(); });
 document.getElementById("exporthistory").addEventListener("click", function () {
   try {
     var blob = new Blob([GadkaHelpers.exportHistory(allComments)], {type: "application/json;charset=utf-8"});
@@ -435,7 +445,7 @@ document.getElementById("exporthistory").addEventListener("click", function () {
 });
 document.getElementById("exportmarkdown").addEventListener("click", function () {
   try {
-    var visible = GadkaHelpers.commentView(allComments, searchEl.value, authorFilterEl.value).visible;
+    var visible = currentView(allComments).visible;
     var blob = new Blob([GadkaHelpers.exportMarkdown(visible)], {type: "text/markdown;charset=utf-8"});
     var link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
