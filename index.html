@@ -141,7 +141,7 @@
 
 <main>
   <section style="display:flex;flex:1;min-width:0;flex-direction:column">
-  <div class="searchbar"><label for="search">Szukaj w wiadomościach:</label><input id="search" type="search" autocomplete="off" placeholder="Wpisz frazę…"><label for="author-filter">Autor:</label><select id="author-filter"><option value="">Wszyscy autorzy</option></select><button id="clearsearch" type="button">Wyczyść filtry</button><span id="searchcount" role="status" aria-live="polite">pex i senis</span></div>
+  <div class="searchbar"><label for="search">Szukaj w wiadomościach:</label><input id="search" type="search" autocomplete="off" placeholder="Wpisz frazę…"><label for="author-filter">Autor:</label><select id="author-filter"><option value="">Wszyscy autorzy</option></select><button id="clearsearch" type="button">Wyczyść filtry</button><button id="order-messages" type="button" aria-pressed="false">Najnowsze na dole</button><span id="searchcount" role="status" aria-live="polite">pex i senis</span></div>
   <div class="searchbar"><button id="exporthistory" type="button">Eksport JSON</button><button id="exportmarkdown" type="button">Eksport widoku Markdown</button><label class="btn" for="importfile">Import JSON</label><input id="importfile" type="file" accept="application/json,.json" hidden><span class="hint">Importowane wiadomości są lokalne do odświeżenia strony.</span></div>
   <section class="pins" aria-labelledby="pins-title"><h2 id="pins-title">Przypięte wiadomości</h2><div id="pins-list" class="pins-list" aria-live="polite"></div></section>
   <section class="stats" aria-labelledby="stats-title"><h2 id="stats-title">Statystyki rozmowy</h2><div class="stats-grid" id="stats-grid" aria-live="polite"></div></section>
@@ -212,6 +212,7 @@ var tokenEl = document.getElementById("token");
 var pinsListEl = document.getElementById("pins-list");
 var PIN_STORAGE_KEY = "gadka-pinned-v1";
 var pinnedIds = readPinnedIds();
+var newestFirst = false;
 var lastIds = "";
 var firstLoad = true;
 var allComments = [];
@@ -249,7 +250,7 @@ function fmtDay(iso) {
 function render(comments) {
   var query = searchEl.value;
   var view = GadkaHelpers.commentView(comments, query, authorFilterEl.value);
-  var visible = view.visible;
+  var visible = GadkaHelpers.orderComments(view.visible, newestFirst);
   var selectedAuthor = authorFilterEl.value;
   while (authorFilterEl.options.length > 1) authorFilterEl.remove(1);
   view.authors.forEach(function (login) {
@@ -414,6 +415,12 @@ document.addEventListener("visibilitychange", function () {
 window.addEventListener("online", load);
 searchEl.addEventListener("input", function () { render(allComments); });
 authorFilterEl.addEventListener("change", function () { render(allComments); });
+document.getElementById("order-messages").addEventListener("click", function (event) {
+  newestFirst = !newestFirst;
+  event.currentTarget.textContent = newestFirst ? "Najnowsze na górze" : "Najnowsze na dole";
+  event.currentTarget.setAttribute("aria-pressed", String(newestFirst));
+  render(allComments);
+});
 document.getElementById("clearsearch").addEventListener("click", function () { searchEl.value = ""; authorFilterEl.value = ""; render(allComments); searchEl.focus(); });
 document.getElementById("exporthistory").addEventListener("click", function () {
   try {

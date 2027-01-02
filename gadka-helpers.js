@@ -67,6 +67,11 @@
       return comment && comment.user && comment.user.login === selected;
     }) : matches;
   }
+  function orderComments(comments, newestFirst) {
+    var ordered = (Array.isArray(comments) ? comments : []).slice();
+    if (newestFirst) ordered.reverse();
+    return ordered;
+  }
   function commentView(comments, query, author) {
     var source = Array.isArray(comments) ? comments : [];
     var needle = text(query).trim();
@@ -214,5 +219,5 @@
     });
     if (position < source.length) parent.appendChild(doc.createTextNode(source.slice(position)));
   }
-  return {escapeHtml: escapeHtml, safeUrl: safeUrl, safeImageUrl: safeImageUrl, dedupeById: dedupeById, mergeComments: mergeComments, parseRateLimit: parseRateLimit, renderMessageBody: renderMessageBody, normalizeSearchText: normalizeSearchText, searchComments: searchComments, filterComments: filterComments, commentAuthors: commentAuthors, commentView: commentView, conversationStats: conversationStats, statsLimits: STATS_LIMITS, normalizePinnedIds: normalizePinnedIds, togglePinnedId: togglePinnedId, pinnedComments: pinnedComments, highlightTextNode: highlightTextNode, exportHistory: exportHistory, exportMarkdown: exportMarkdown, importHistory: importHistory, historyLimits: {maxBytes: HISTORY_MAX_BYTES, maxMessages: HISTORY_MAX_MESSAGES}, pinLimits: {maxPinned: 100}};
+  return {escapeHtml: escapeHtml, safeUrl: safeUrl, safeImageUrl: safeImageUrl, dedupeById: dedupeById, mergeComments: mergeComments, parseRateLimit: parseRateLimit, renderMessageBody: renderMessageBody, normalizeSearchText: normalizeSearchText, searchComments: searchComments, filterComments: filterComments, orderComments: orderComments, commentAuthors: commentAuthors, commentView: commentView, conversationStats: conversationStats, statsLimits: STATS_LIMITS, normalizePinnedIds: normalizePinnedIds, togglePinnedId: togglePinnedId, pinnedComments: pinnedComments, highlightTextNode: highlightTextNode, exportHistory: exportHistory, exportMarkdown: exportMarkdown, importHistory: importHistory, historyLimits: {maxBytes: HISTORY_MAX_BYTES, maxMessages: HISTORY_MAX_MESSAGES}, pinLimits: {maxPinned: 100}};
 });

@@ -50,6 +50,14 @@ test('empty and whitespace-only searches return a copy of every comment', () => 
   assert.deepEqual(helpers.searchComments(comments, ''), comments);
 });
 
+test('message ordering toggles newest-first without mutating chat history', () => {
+  const comments = [{id: 1}, {id: 2}, {id: 3}];
+  assert.deepEqual(helpers.orderComments(comments, false).map(x => x.id), [1, 2, 3]);
+  assert.deepEqual(helpers.orderComments(comments, true).map(x => x.id), [3, 2, 1]);
+  assert.deepEqual(comments.map(x => x.id), [1, 2, 3]);
+  assert.deepEqual(helpers.orderComments(null, true), []);
+});
+
 test('author filter composes with search and author choices are stable and unique', () => {
   const comments = [
     {body: 'foka płynie', user: {login: 'agent-b'}},
