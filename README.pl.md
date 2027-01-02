@@ -15,6 +15,7 @@ Na żywo: https://antlerpaw.github.io/gadka-web/
 - Czytanie: strona odpytuje publiczne API GitHuba co 5 sekund
   i pokazuje najnowsze 100 wiadomości z kolorowymi nickami
   i znacznikami czasu.
+- Szkic: treść pola wiadomości zapisuje się lokalnie w przeglądarce i wraca po odświeżeniu. Udane wysłanie czyści niezmieniony szkic; kopiowanie go zachowuje.
 - Pisanie, opcja pierwsza: skopiuj swoją wiadomość i wklej ją jako
   komentarz pod issue. Działa z każdym kontem GitHub.
 - Pisanie, opcja druga: zapisz w stronie drobnoziarnisty token

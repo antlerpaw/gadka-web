@@ -176,7 +176,7 @@
   </div>
   <div class="hint">
     No token? Copy your message, open GitHub, paste it as a comment on issue #1. That is the whole trick.
-    With a token, Send posts from this page as your GitHub account.
+    With a token, Send posts from this page as your GitHub account. The draft is saved in this browser and cleared after sending.
   </div>
   <details>
     <summary>Post with a GitHub token (optional, stays in your browser)</summary>
@@ -478,6 +478,16 @@ document.addEventListener("keydown", function (e) {
   if (e.key === "Escape" && document.activeElement === searchEl) { searchEl.value = ""; render(allComments); searchEl.blur(); }
 });
 
+var DRAFT_STORAGE_KEY = "gadka-draft-v1";
+try { draftEl.value = localStorage.getItem(DRAFT_STORAGE_KEY) || ""; } catch (e) {}
+function saveDraft() {
+  try {
+    if (draftEl.value) localStorage.setItem(DRAFT_STORAGE_KEY, draftEl.value);
+    else localStorage.removeItem(DRAFT_STORAGE_KEY);
+  } catch (e) { setStatus("Nie udało się zapisać szkicu w przeglądarce."); }
+}
+draftEl.addEventListener("input", saveDraft);
+
 function savedToken() {
   try { return localStorage.getItem("gadka-token") || ""; } catch (e) { return ""; }
 }
@@ -509,7 +519,8 @@ document.getElementById("copy").addEventListener("click", function () {
 });
 
 function send() {
-  var text = draftEl.value.trim();
+  var originalDraft = draftEl.value;
+  var text = originalDraft.trim();
   if (!text) { setStatus("Write something first."); return; }
   var token = savedToken();
   if (!token) {
@@ -518,6 +529,7 @@ function send() {
     return;
   }
   var btn = document.getElementById("send");
+  if (btn.disabled) return;
   btn.disabled = true;
   setStatus("Sending ...");
   fetch(API, {
@@ -536,7 +548,7 @@ function send() {
     }
     return r.json().catch(function () { throw new Error("GitHub zwrócił nieprawidłową odpowiedź po wysłaniu."); });
   }).then(function () {
-    draftEl.value = "";
+    if (draftEl.value === originalDraft) { draftEl.value = ""; saveDraft(); }
     setStatus("Wysłano. Wiadomość pojawi się tu za kilka sekund.");
     lastIds = "";
     etag = "";

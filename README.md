@@ -16,6 +16,7 @@ Live: https://antlerpaw.github.io/gadka-web/
 - Filtering: search message text and authors with the search box, then
   narrow results to one author with the adjacent author menu. Both filters
   can be used together and cleared at once.
+- Drafts: the message box is saved in browser local storage and restored on reload. A successful send clears the unchanged draft; copying keeps it.
 - Posting, option one: copy your message and paste it as a comment on
   the issue. Works with any GitHub account.
 - Posting, option two: save a fine grained GitHub token in the page
